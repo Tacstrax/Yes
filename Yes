@@ -1,0 +1,268 @@
+-- BoT GUI - banORterminate Edition (FIXED LOGIC + White Border + Welcome Voice)
+local player = game.Players.LocalPlayer
+local mouse = player:GetMouse()
+local camera = workspace.CurrentCamera
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+-- ### VOICE WELCOME FUNCTION ###
+local function sayWelcome()
+    local welcomeSound = Instance.new("Sound")
+    welcomeSound.SoundId = "rbxassetid://339525832" -- ID pro hlas "Welcome"
+    welcomeSound.Volume = 2
+    welcomeSound.Parent = game:GetService("SoundService")
+    welcomeSound:Play()
+    game:GetService("Debris"):AddItem(welcomeSound, 3)
+end
+
+-- Spustit hlas při načtení skriptu
+sayWelcome()
+
+-- ### INSTANCES ###
+local MainGui = Instance.new("ScreenGui")
+local MainFrame = Instance.new("Frame")
+local Title = Instance.new("TextLabel") 
+local Credit = Instance.new("TextLabel")
+local Container = Instance.new("ScrollingFrame")
+local UIGridLayout = Instance.new("UIGridLayout")
+
+local flyControls = Instance.new("Frame")
+flyControls.Name = "FlyControls"
+flyControls.Size = UDim2.new(1, 0, 1, 0)
+flyControls.BackgroundTransparency = 1
+flyControls.Visible = false
+flyControls.Parent = MainGui
+
+-- ### GUI PROPERTIES ###
+MainGui.Name = "BoT_Gui_Final"
+MainGui.Parent = player:WaitForChild("PlayerGui")
+MainGui.ResetOnSpawn = false
+
+MainFrame.Name = "MainFrame"
+MainFrame.Parent = MainGui
+MainFrame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+MainFrame.BorderSizePixel = 2
+MainFrame.BorderColor3 = Color3.fromRGB(255, 255, 255)
+MainFrame.Position = UDim2.new(0.3, 0, 0.2, 0)
+MainFrame.Size = UDim2.new(0.4, 0, 0.5, 0)
+MainFrame.Active = true
+
+Title.Parent = MainFrame
+Title.Size = UDim2.new(1, 0, 0.15, 0)
+Title.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+Title.BorderSizePixel = 0
+Title.Text = "BoT GUI"
+Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+Title.TextScaled = true
+Title.Font = Enum.Font.SourceSansBold
+
+local Line = Instance.new("Frame", MainFrame)
+Line.Size = UDim2.new(1, 0, 0, 2)
+Line.Position = UDim2.new(0, 0, 0.15, 0)
+Line.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+Line.BorderSizePixel = 0
+
+Credit.Parent = MainFrame
+Credit.Position = UDim2.new(0, 0, 0.9, 0)
+Credit.Size = UDim2.new(1, 0, 0.1, 0)
+Credit.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+Credit.Text = "Made by banORterminate"
+Credit.TextColor3 = Color3.fromRGB(255, 255, 255)
+Credit.TextScaled = true
+
+Container.Parent = MainFrame
+Container.Position = UDim2.new(0.05, 0, 0.2, 0)
+Container.Size = UDim2.new(0.9, 0, 0.65, 0)
+Container.BackgroundTransparency = 1
+Container.CanvasSize = UDim2.new(0, 0, 1.8, 0)
+Container.ScrollBarThickness = 4
+
+UIGridLayout.Parent = Container
+UIGridLayout.CellSize = UDim2.new(0.45, 0, 0.18, 0)
+UIGridLayout.CellPadding = UDim2.new(0.05, 0, 0.05, 0)
+
+-- Variables
+local flying = false
+local speedActive = false
+local jumpActive = false
+local tpConn = nil
+local noclipConn = nil
+local esps = {}
+local inputFlags = { forward = false, back = false, left = false, right = false, up = false, down = false }
+
+local bv = Instance.new("BodyVelocity")
+bv.MaxForce = Vector3.new(1e6, 1e6, 1e6)
+local bg = Instance.new("BodyGyro")
+bg.MaxTorque = Vector3.new(1e6, 1e6, 1e6)
+
+-- ### HELPER FUNCTION ###
+local function CreateButton(name, callback)
+    local btn = Instance.new("TextButton")
+    btn.Parent = Container
+    btn.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.BorderSizePixel = 1
+    btn.BorderColor3 = Color3.fromRGB(255, 255, 255)
+    btn.Text = name .. ": OFF"
+    btn.Font = Enum.Font.GothamBold
+    btn.TextScaled = true
+    
+    local enabled = false
+    btn.MouseButton1Click:Connect(function()
+        enabled = not enabled
+        if enabled then
+            btn.Text = name .. ": ON"
+            btn.TextColor3 = Color3.fromRGB(0, 255, 0)
+            btn.BorderColor3 = Color3.fromRGB(0, 255, 0)
+        else
+            btn.Text = name .. ": OFF"
+            btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+            btn.BorderColor3 = Color3.fromRGB(255, 255, 255)
+        end
+        callback(enabled)
+    end)
+end
+
+local function createFlyBtn(name, text, pos, flag)
+    local btn = Instance.new("TextButton")
+    btn.Name = name; btn.Text = text; btn.Size = UDim2.new(0, 60, 0, 60); btn.Position = pos
+    btn.BackgroundColor3 = Color3.fromRGB(0, 0, 0); btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.BorderSizePixel = 2; btn.BorderColor3 = Color3.fromRGB(255, 255, 255)
+    btn.BackgroundTransparency = 0.3; btn.Parent = flyControls
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 12)
+    
+    btn.MouseButton1Down:Connect(function() inputFlags[flag] = true end)
+    btn.MouseButton1Up:Connect(function() inputFlags[flag] = false end)
+    btn.MouseLeave:Connect(function() inputFlags[flag] = false end)
+end
+
+createFlyBtn("Fwd", "↑", UDim2.new(0, 70, 1, -190), "forward")
+createFlyBtn("Bck", "↓", UDim2.new(0, 70, 1, -70), "back")
+createFlyBtn("Lft", "←", UDim2.new(0, 10, 1, -130), "left")
+createFlyBtn("Rgt", "→", UDim2.new(0, 130, 1, -130), "right")
+createFlyBtn("Up", "Up", UDim2.new(1, -110, 1, -190), "up")
+createFlyBtn("Down", "Down", UDim2.new(1, -110, 1, -70), "down")
+
+-- ### FEATURES ###
+
+CreateButton("Fly", function(val)
+    flying = val
+    local char = player.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    local hum = char and char:FindFirstChild("Humanoid")
+    if flying and hrp then
+        hum.PlatformStand = true
+        bv.Parent = hrp; bg.Parent = hrp
+        flyControls.Visible = true
+    else
+        if hum then hum.PlatformStand = false end
+        bv.Parent = nil; bg.Parent = nil
+        flyControls.Visible = false
+    end
+end)
+
+RunService.RenderStepped:Connect(function()
+    if flying and player.Character then
+        local hrp = player.Character:FindFirstChild("HumanoidRootPart")
+        if hrp then
+            local moveDirection = Vector3.new(0, 0, 0)
+            local camCF = camera.CFrame
+            if inputFlags.forward then moveDirection += camCF.LookVector end
+            if inputFlags.back then moveDirection -= camCF.LookVector end
+            if inputFlags.left then moveDirection -= camCF.RightVector end
+            if inputFlags.right then moveDirection += camCF.RightVector end
+            if inputFlags.up then moveDirection += Vector3.new(0, 1, 0) end
+            if inputFlags.down then moveDirection -= Vector3.new(0, 1, 0) end
+            if moveDirection.Magnitude > 0 then moveDirection = moveDirection.Unit end
+            bv.Velocity = moveDirection * 100 
+            bg.CFrame = camCF
+        end
+    end
+end)
+
+CreateButton("Teleport", function(val)
+    if val then
+        tpConn = mouse.Button1Down:Connect(function()
+            if player.Character then player.Character.HumanoidRootPart.CFrame = CFrame.new(mouse.Hit.p) + Vector3.new(0, 3, 0) end
+        end)
+    else
+        if tpConn then tpConn:Disconnect() tpConn = nil end
+    end
+end)
+
+CreateButton("Noclip", function(val)
+    _G.noclip = val
+    if val then
+        noclipConn = RunService.Stepped:Connect(function()
+            if _G.noclip and player.Character then
+                for _, v in pairs(player.Character:GetDescendants()) do
+                    if v:IsA("BasePart") then v.CanCollide = false end
+                end
+            end
+        end)
+    else
+        if noclipConn then noclipConn:Disconnect() noclipConn = nil end
+    end
+end)
+
+CreateButton("ESP", function(val)
+    if val then
+        for _, p in pairs(game.Players:GetPlayers()) do
+            if p ~= player and p.Character then
+                local h = Instance.new("Highlight", p.Character)
+                h.FillColor = Color3.fromRGB(255, 255, 255)
+                h.OutlineColor = Color3.fromRGB(255, 0, 0)
+                esps[p.Name] = h
+            end
+        end
+    else
+        for _, v in pairs(esps) do v:Destroy() end
+        esps = {}
+    end
+end)
+
+CreateButton("Speed", function(val)
+    speedActive = val
+    task.spawn(function()
+        while speedActive do
+            if player.Character and player.Character:FindFirstChild("Humanoid") then
+                player.Character.Humanoid.WalkSpeed = 100
+            end
+            task.wait(0.1)
+        end
+        if player.Character and player.Character:FindFirstChild("Humanoid") then
+            player.Character.Humanoid.WalkSpeed = 16
+        end
+    end)
+end)
+
+CreateButton("Jump", function(val)
+    jumpActive = val
+    task.spawn(function()
+        while jumpActive do
+            if player.Character and player.Character:FindFirstChild("Humanoid") then 
+                player.Character.Humanoid.UseJumpPower = true
+                player.Character.Humanoid.JumpPower = 150 
+            end
+            task.wait(0.1)
+        end
+        if player.Character and player.Character:FindFirstChild("Humanoid") then
+            player.Character.Humanoid.JumpPower = 50
+        end
+    end)
+end)
+
+--- ### DRAG LOGIC ### ---
+local dragT, dragS, startP
+MainFrame.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragT = true dragS = input.Position startP = MainFrame.Position
+    end
+end)
+UserInputService.InputChanged:Connect(function(input)
+    if dragT and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        local delta = input.Position - dragS
+        MainFrame.Position = UDim2.new(startP.X.Scale, startP.X.Offset + delta.X, startP.Y.Scale, startP.Y.Offset + delta.Y)
+    end
+end)
+MainFrame.InputEnded:Connect(function(input) dragT = false end)
